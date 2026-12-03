@@ -183,3 +183,31 @@ def test_limits_helpers():
     assert pl.max_guests(0) == 4 and pl.max_guests(1) == 4 and pl.max_guests(3) == 8
     assert pl.max_guests(10) == 16
     assert pl.max_baths(0) == 1 and pl.max_baths(2) == 3
+
+
+def test_price_by_district_sorted_and_marks_user():
+    rows = pl.price_by_district(GOOD, "Entire home/apt", make_price_art())
+    assert [r["district"] for r in rows if r["is_user"]] == ["Beyoglu"]
+    prices = [r["price"] for r in rows]
+    assert prices == sorted(prices) and len(rows) == 2
+
+
+def test_price_curve_guests_within_limits_and_user_point_matches():
+    art = make_price_art()
+    pts = pl.price_curve({**GOOD, "bedrooms": 1, "accommodates": 2}, None, art, "accommodates")
+    assert [p["x"] for p in pts] == [1, 2, 3, 4]  # 1 спальня: до 4 гостей
+    own = next(p for p in pts if p["is_user"])
+    assert own["x"] == 2 and own["price"] == pl.predict_price(GOOD, None, art)["price"]
+
+
+def test_price_curve_bedrooms_starts_from_studio():
+    pts = pl.price_curve(GOOD, None, make_price_art(), "bedrooms")
+    assert pts[0]["x"] == 0 and [p["x"] for p in pts if p["is_user"]] == [1]
+
+
+def test_price_curve_rejects_bad_input_and_param():
+    art = make_price_art()
+    with pytest.raises(ValueError):
+        pl.price_curve({**GOOD, "accommodates": -1}, None, art, "accommodates")
+    with pytest.raises(ValueError):
+        pl.price_curve(GOOD, None, art, "baths")

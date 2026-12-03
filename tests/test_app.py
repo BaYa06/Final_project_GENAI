@@ -20,6 +20,10 @@ def md(at: AppTest) -> str:
     return "\n".join(m.value for m in at.markdown)
 
 
+def charts(at: AppTest) -> list:
+    return at.get("vega_lite_chart")
+
+
 @pytest.fixture(scope="module")
 def loaded():
     return fresh()
@@ -27,14 +31,17 @@ def loaded():
 
 def test_loads_with_four_tabs(loaded):
     assert not loaded.exception
-    assert [t.label for t in loaded.tabs] == ["🏠 Проверить жильё", "💬 Вопросы о поездке",
-                                              "🗺️ Цены по районам", "ℹ️ О проекте"]
+    assert [t.label.split(": ", 1)[-1] for t in loaded.tabs] == [
+        "Проверить жильё", "Вопросы о поездке", "Цены по районам", "О проекте"]
+    assert "Здесь появится итог" in md(loaded)  # пустое состояние до «Оценить цену»
 
 
 def test_price_without_description():
     at = submit(fresh())
-    assert not at.exception and len(at.metric) >= 3
-    assert "Цена за ночь" in md(at) and "Итог" in md(at)
+    text = md(at)
+    assert not at.exception and "Итог" in text and "Оценка за ночь" in text
+    assert "Обычный диапазон" in text and "Медиана по району" in text
+    assert "Здесь появится итог" not in text
 
 
 def test_description_sets_room_type_in_summary():
@@ -48,7 +55,7 @@ def test_russian_description_still_prices_with_warning():
     at = fresh()
     at.text_area[0].set_value("Просторная квартира в центре города рядом с метро")
     at = submit(at)
-    assert at.warning and len(at.metric) >= 3 and "без него" in md(at)
+    assert (at.warning or at.info) and "Оценка за ночь" in md(at) and "без него" in md(at)
 
 
 def test_question_answer_in_summary_and_source():
@@ -56,7 +63,7 @@ def test_question_answer_in_summary_and_source():
     at.text_input[0].set_value("Как купить İstanbulkart и где её пополнить?")
     at = submit(at)
     text = md(at)
-    assert "Ваш вопрос" in text and any("Источники" in c.value for c in at.caption)
+    assert "Ответ на вопрос" in text and "ИСТОЧНИК" in text
 
 
 def test_injection_question_is_refused_in_form():
@@ -107,16 +114,42 @@ def test_asking_price_comparison(asking, word):
     assert f"{word} обычного диапазона" in md(at)
 
 
-def test_what_if_block_present():
+def test_result_charts_and_what_if():
+    before = fresh()
+    at = submit(before)
+    text = md(at)
+    assert len(charts(at)) - len(charts(fresh())) == 3  # районы, гости, спальни
+    assert "В других районах" in text and "Что ещё влияет на цену" in text
+
+
+def test_all_districts_toggle():
     at = submit(fresh())
-    assert any("Что влияет на цену" in e.label for e in at.expander)
+    n = len(charts(at))
+    at = at.toggle(key="all_districts").set_value(True).run()
+    assert not at.exception and len(charts(at)) == n
+
+
+def test_result_stays_and_updates_when_params_change():
+    at = submit(fresh())
+    first = md(at)
+    at = at.selectbox(key="bedrooms").set_value(2).run()
+    text = md(at)
+    assert "Итог" in text and "2 спальни" in text and text != first
+
+
+def test_amenities_count_never_below_selected():
+    at = fresh()
+    at.multiselect[0].set_value(["Wifi", "TV"])
+    at.number_input[4].set_value(0)  # удобств меньше, чем отмечено: берётся число из списка
+    at = submit(at)
+    assert not at.error and "Оценка за ночь" in md(at)
 
 
 def test_ask_tab_example_button_fills_and_answers():
     at = fresh()
     at = at.button(key="ex0").click().run()
     assert at.text_input(key="ask_q").value.startswith("Как купить")
-    assert any("Источники" in c.value for c in at.caption)
+    assert "ИСТОЧНИК" in md(at) and "Ответ найден" in md(at)
 
 
 def test_ask_tab_unknown_and_injection():
@@ -129,6 +162,8 @@ def test_ask_tab_unknown_and_injection():
 
 def test_map_and_about_tabs_have_no_errors(loaded):
     assert not loaded.exception
-    assert len(loaded.dataframe) >= 2  # две таблицы районов
+    assert len(charts(loaded)) >= 3  # рейтинг районов, ошибка цены, F1
+    assert len(loaded.get("deck_gl_json_chart")) == 1  # карта
+    assert "20 из 20" in md(loaded) and "18 документов по 6 темам" in md(loaded)
     assert [m.label for m in loaded.metric][:3] == ["Ошибка цены (MAE)", "Ошибка простого сравнения",
                                                     "Тип жилья, macro-F1"]

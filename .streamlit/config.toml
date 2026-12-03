@@ -1,0 +1,13 @@
+[theme]
+base = "light"
+primaryColor = "#0E5C73"
+backgroundColor = "#F4F1EA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14262B"
+linkColor = "#0E5C73"
+borderColor = "#8C8777"
+baseRadius = "12px"
+font = "Manrope:https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap, sans-serif"
+
+[client]
+toolbarMode = "minimal"

@@ -223,6 +223,44 @@ def predict_price(inp: dict, room_type: str | None, price_art: dict) -> dict:
             "room_type_used": room_type}
 
 
+def price_by_district(inp: dict, room_type: str | None, price_art: dict) -> list[dict]:
+    """Оценка цены тех же параметров во всех районах, от дешёвых к дорогим."""
+    predict_price(inp, room_type, price_art)  # проверка ввода: ValueError, если вход неверный
+    rows = [{"district": d, "price": predict_price({**inp, "neighbourhood": d}, room_type, price_art)["price"],
+             "is_user": d == inp["neighbourhood"]} for d in known_districts(price_art)]
+    return sorted(rows, key=lambda r: r["price"])
+
+
+def price_curve(inp: dict, room_type: str | None, price_art: dict, param: str) -> list[dict]:
+    """Как меняется оценка, если менять один параметр: «accommodates» или «bedrooms».
+
+    Для гостей: от 1 до максимума при текущем числе спален. Для спален: от студии до 4 (или до
+    текущего значения, если оно больше); гостей берётся обычное для такого числа спален число
+    (2 на спальню, не меньше 2), ванных не больше допустимого. Недопустимые точки пропускаются.
+    """
+    predict_price(inp, room_type, price_art)
+    b, g = int(inp["bedrooms"]), int(inp["accommodates"])
+    if param == "accommodates":
+        points = [(x, {"accommodates": x}) for x in range(max(1, b), max_guests(b) + 1)]
+        current = g
+    elif param == "bedrooms":
+        # своя точка считается по введённым параметрам, чтобы совпасть с оценкой
+        points = [(x, {} if x == b else {"bedrooms": x, "accommodates": max(2, 2 * x),
+                                         "baths": min(float(inp["baths"]), max_baths(x))})
+                  for x in range(0, max(4, b) + 1)]
+        current = b
+    else:
+        raise ValueError(f"Неизвестный параметр: {param}")
+    out = []
+    for x, patch in points:
+        try:
+            price = predict_price({**inp, **patch}, room_type, price_art)["price"]
+        except ValueError:
+            continue
+        out.append({"x": x, "price": price, "is_user": x == current})
+    return out
+
+
 def explain_price(inp: dict, room_type: str | None, price_art: dict) -> list[dict]:
     """Что-если: как меняется оценка цены, если изменить один параметр жилья.
 

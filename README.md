@@ -96,7 +96,8 @@ streamlit run app/app.py
 notebooks/   ноутбук Colab с данными, ML и NLP (istanbul_ml_nlp.ipynb)
 models/      price_model.joblib, room_type_clf.joblib, metrics.json
 docs/        18 документов для RAG, sources.csv, тестовые вопросы, отчёты, карточка датасета, журнал, питч
-app/         app.py (интерфейс Streamlit), pipeline.py (цена и NLP), rag.py (RAG)
+app/         app.py (интерфейс Streamlit), ui.py (оформление и графики), pipeline.py (цена и NLP), rag.py (RAG)
+.streamlit/  config.toml: тема (цвета, шрифт Manrope)
 tests/       pytest: логика, RAG, интерфейс; скрипты прогона оценок
 data/        данные не храним (только .gitkeep)
 plan.md      план и прогресс проекта
