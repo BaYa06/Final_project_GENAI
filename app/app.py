@@ -204,10 +204,11 @@ with tab_listing:
             accommodates = c2.number_input(
                 "Гостей", min_value=g_min, max_value=g_max, step=1, key="guests",
                 help=f"При выбранном числе спален: от {g_min} до {g_max} гостей.")
-            bedrooms = c3.number_input(
-                "Спален", min_value=0, max_value=int(pl.LIMITS["bedrooms"][1]), step=1, key="bedrooms",
-                help="0 = студия (одна общая комната). От числа спален зависит, сколько гостей и ванных "
-                     "можно указать.")
+            bedrooms = c3.selectbox(
+                "Спален", list(range(int(pl.LIMITS["bedrooms"][1]) + 1)), key="bedrooms",
+                format_func=lambda n: "Студия" if n == 0 else str(n),
+                help="Студия — квартира, где кровать стоит в общей комнате, без отдельной спальни. "
+                     "От числа спален зависит, сколько гостей и ванных можно указать.")
             baths = c4.number_input(
                 "Ванных комнат", min_value=1, max_value=b_max, step=1, key="baths",
                 help=f"Ванная или душевая с туалетом. При выбранном числе спален: до {b_max}.")

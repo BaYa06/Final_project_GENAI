@@ -75,21 +75,23 @@ def test_unknown_question_says_dont_know():
 
 def test_inputs_have_bounds_and_follow_bedrooms():
     at = fresh()
-    guests, bedrooms, baths = at.number_input[0], at.number_input[1], at.number_input[2]
-    assert guests.min == 1 and bedrooms.min == 0 and baths.min == 1
+    guests, baths = at.number_input(key="guests"), at.number_input(key="baths")
+    assert guests.min == 1 and baths.min == 1
     assert baths.step == 1  # без «половинок» ванной
-    at.number_input[1].set_value(0).run()  # студия
-    assert at.number_input[0].max == 4 and at.number_input[2].max == 1
-    at.number_input[1].set_value(3).run()
-    assert at.number_input[0].max == 8 and at.number_input[0].min == 3 and at.number_input[2].max == 4
+    assert "Студия" in at.selectbox(key="bedrooms").options  # вместо непонятного «0 спален»
+    at.selectbox(key="bedrooms").set_value(0).run()
+    assert at.number_input(key="guests").max == 4 and at.number_input(key="baths").max == 1
+    at.selectbox(key="bedrooms").set_value(3).run()
+    g = at.number_input(key="guests")
+    assert g.max == 8 and g.min == 3 and at.number_input(key="baths").max == 4
 
 
 def test_guests_clamped_when_bedrooms_reduced():
     at = fresh()
-    at.number_input[1].set_value(4).run()
-    at.number_input[0].set_value(10).run()
-    at.number_input[1].set_value(0).run()
-    assert at.number_input[0].value == 4 and not at.exception
+    at.selectbox(key="bedrooms").set_value(4).run()
+    at.number_input(key="guests").set_value(10).run()
+    at.selectbox(key="bedrooms").set_value(0).run()
+    assert at.number_input(key="guests").value == 4 and not at.exception
 
 
 def test_price_inputs_cannot_be_negative():
@@ -100,7 +102,7 @@ def test_price_inputs_cannot_be_negative():
 @pytest.mark.parametrize("asking,word", [(300, "ниже"), (30000, "выше")])
 def test_asking_price_comparison(asking, word):
     at = fresh()
-    at.number_input[3].set_value(asking)
+    at.number_input[2].set_value(asking)  # цена из объявления
     at = submit(at)
     assert f"{word} обычного диапазона" in md(at)
 
