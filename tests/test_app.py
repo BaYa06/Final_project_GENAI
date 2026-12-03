@@ -73,12 +73,28 @@ def test_unknown_question_says_dont_know():
     assert "ответа нет" in md(at)
 
 
-def test_impossible_guests_value_shows_clear_error():
+def test_inputs_have_bounds_and_follow_bedrooms():
     at = fresh()
-    at.number_input[0].set_value(-5)
-    at = submit(at)
-    assert any("Гостей" in e.value for e in at.error)
-    assert "не удалось посчитать" in md(at)
+    guests, bedrooms, baths = at.number_input[0], at.number_input[1], at.number_input[2]
+    assert guests.min == 1 and bedrooms.min == 0 and baths.min == 1
+    assert baths.step == 1  # без «половинок» ванной
+    at.number_input[1].set_value(0).run()  # студия
+    assert at.number_input[0].max == 4 and at.number_input[2].max == 1
+    at.number_input[1].set_value(3).run()
+    assert at.number_input[0].max == 8 and at.number_input[0].min == 3 and at.number_input[2].max == 4
+
+
+def test_guests_clamped_when_bedrooms_reduced():
+    at = fresh()
+    at.number_input[1].set_value(4).run()
+    at.number_input[0].set_value(10).run()
+    at.number_input[1].set_value(0).run()
+    assert at.number_input[0].value == 4 and not at.exception
+
+
+def test_price_inputs_cannot_be_negative():
+    at = fresh()
+    assert all(n.min is not None and n.min >= 0 for n in at.number_input)
 
 
 @pytest.mark.parametrize("asking,word", [(300, "ниже"), (30000, "выше")])

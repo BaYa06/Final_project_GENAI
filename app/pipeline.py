@@ -27,6 +27,50 @@ LIMITS = {
 }
 MIN_TEXT_LEN = 20
 MIN_KNOWN_TOKENS = 3
+MAX_ASKING_PRICE = 1_000_000
+
+
+# ---------- согласованность параметров жилья ----------
+def max_guests(bedrooms) -> int:
+    """Сколько гостей правдоподобно для числа спален: студия и 1 спальня до 4, дальше по 2 на спальню."""
+    b = max(0, int(bedrooms or 0))
+    return min(LIMITS["accommodates"][1], max(4, 2 * b + 2))
+
+
+def max_baths(bedrooms) -> int:
+    """Ванных комнат не больше, чем спален + 1 (студия: 1, одна спальня: до 2)."""
+    b = max(0, int(bedrooms or 0))
+    return min(int(LIMITS["baths"][1]), b + 1)
+
+
+def consistency_errors(inp: dict) -> list[str]:
+    """Проверяет, что параметры сочетаются между собой (не только что каждый в своих границах)."""
+    errors = []
+    try:
+        g, b, ba = float(inp["accommodates"]), float(inp["bedrooms"]), float(inp["baths"])
+    except (KeyError, TypeError, ValueError):
+        return errors  # отдельные ошибки уже выданы validate_inputs
+    if g != int(g):
+        errors.append("Гостей: нужно целое число.")
+    if b != int(b):
+        errors.append("Спален: нужно целое число.")
+    if ba * 2 != int(ba * 2):
+        errors.append("Ванных: допустимы целые значения (или половинки, как в данных Airbnb).")
+    if errors:
+        return errors
+    if g > max_guests(b):
+        kind = "студии" if b == 0 else f"жилья с {int(b)} спальн{'ей' if b == 1 else 'ями'}"
+        errors.append(f"Гостей: для {kind} правдоподобно не больше {max_guests(b)}, указано {int(g)}. "
+                      "Увеличьте число спален или уменьшите гостей.")
+    if b > g:
+        errors.append(f"Спален ({int(b)}) больше, чем гостей ({int(g)}): так не бывает в объявлениях.")
+    if ba > max_baths(b):
+        errors.append(f"Ванных: при {int(b)} спальн{'е' if b == 1 else 'ях'} правдоподобно не больше "
+                      f"{max_baths(b)}, указано {ba:g}.")
+    n_am, chosen = inp.get("n_amenities"), inp.get("amenities") or []
+    if n_am is not None and len(chosen) > float(n_am):
+        errors.append(f"Число удобств ({float(n_am):g}) меньше, чем отмечено в списке ({len(chosen)}).")
+    return errors
 
 
 def models_dir() -> Path:
@@ -129,6 +173,8 @@ def validate_inputs(inp: dict, price_art: dict) -> list[str]:
     districts = known_districts(price_art)
     if inp.get("neighbourhood") not in districts:
         errors.append("Район: выберите район из списка.")
+    if not errors:
+        errors.extend(consistency_errors(inp))
     return errors
 
 

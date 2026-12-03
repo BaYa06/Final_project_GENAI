@@ -144,7 +144,7 @@ def test_load_artifacts_missing_files(tmp_path):
 
 def test_explain_price_sorted_and_skips_invalid():
     art = make_price_art()
-    rows = pl.explain_price({**GOOD, "accommodates": 16}, "Entire home/apt", art)
+    rows = pl.explain_price({**GOOD, "accommodates": 16, "bedrooms": 7}, "Entire home/apt", art)
     assert all(r["label"] != "+1 гость" for r in rows)  # 17 гостей вне допустимых границ
     deltas = [abs(r["delta"]) for r in rows]
     assert deltas == sorted(deltas, reverse=True) and rows
@@ -153,3 +153,33 @@ def test_explain_price_sorted_and_skips_invalid():
 def test_explain_price_rejects_bad_input():
     with pytest.raises(ValueError):
         pl.explain_price({**GOOD, "accommodates": -5}, None, make_price_art())
+
+
+@pytest.mark.parametrize("patch", [
+    {"bedrooms": 0, "accommodates": 10},           # студия на 10 человек
+    {"bedrooms": 1, "accommodates": 9},            # 1 спальня на 9 человек
+    {"bedrooms": 3, "accommodates": 2},            # спален больше, чем гостей
+    {"bedrooms": 1, "baths": 6},                   # 6 ванных на одну спальню
+    {"bedrooms": 0, "baths": 2},                   # 2 ванные в студии
+    {"accommodates": 2.5},                         # дробное число гостей
+    {"n_amenities": 0, "amenities": ["amenity 1", "amenity 2"]},
+])
+def test_validation_rejects_inconsistent_combinations(patch):
+    art = make_price_art()
+    assert pl.validate_inputs({**GOOD, **patch}, art)
+
+
+@pytest.mark.parametrize("patch", [
+    {"bedrooms": 0, "accommodates": 2, "baths": 1},
+    {"bedrooms": 0, "accommodates": 4, "baths": 1},
+    {"bedrooms": 2, "accommodates": 6, "baths": 3},
+    {"bedrooms": 7, "accommodates": 16, "baths": 2},
+])
+def test_validation_accepts_plausible_combinations(patch):
+    assert pl.validate_inputs({**GOOD, **patch}, make_price_art()) == []
+
+
+def test_limits_helpers():
+    assert pl.max_guests(0) == 4 and pl.max_guests(1) == 4 and pl.max_guests(3) == 8
+    assert pl.max_guests(10) == 16
+    assert pl.max_baths(0) == 1 and pl.max_baths(2) == 3

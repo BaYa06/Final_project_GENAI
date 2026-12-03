@@ -187,16 +187,34 @@ with tab_listing:
         st.error(models_error)
     else:
         price_art, nlp_art = art["price"], art["nlp"]
-        with st.form("listing_form"):
+        # Параметры вне формы: границы гостей и ванных зависят от числа спален и обновляются сразу.
+        ss = st.session_state
+        for k, v in {"guests": 2, "bedrooms": 1, "baths": 1}.items():
+            ss.setdefault(k, v)
+        g_max, b_max = pl.max_guests(ss["bedrooms"]), pl.max_baths(ss["bedrooms"])
+        g_min = max(1, int(ss["bedrooms"]))  # спален не больше, чем гостей
+        ss["guests"] = min(max(int(ss["guests"]), g_min), g_max)
+        ss["baths"] = min(int(ss["baths"]), b_max)
+        with st.container(border=True):
             st.markdown("##### 1. Параметры жилья")
             c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
             districts = pl.known_districts(price_art)
             neighbourhood = c1.selectbox(
                 "Район", districts, index=districts.index("Beyoglu") if "Beyoglu" in districts else 0)
-            accommodates = c2.number_input("Гостей", value=2, step=1)
-            bedrooms = c3.number_input("Спален", value=1, step=1, help="0 = студия")
-            baths = c4.number_input("Ванных", value=1.0, step=0.5)
+            accommodates = c2.number_input(
+                "Гостей", min_value=g_min, max_value=g_max, step=1, key="guests",
+                help=f"При выбранном числе спален: от {g_min} до {g_max} гостей.")
+            bedrooms = c3.number_input(
+                "Спален", min_value=0, max_value=int(pl.LIMITS["bedrooms"][1]), step=1, key="bedrooms",
+                help="0 = студия (одна общая комната). От числа спален зависит, сколько гостей и ванных "
+                     "можно указать.")
+            baths = c4.number_input(
+                "Ванных комнат", min_value=1, max_value=b_max, step=1, key="baths",
+                help=f"Ванная или душевая с туалетом. При выбранном числе спален: до {b_max}.")
+            st.caption(f"{'Студия' if bedrooms == 0 else f'Спален: {bedrooms}'} — до {g_max} гостей "
+                       f"и до {b_max} ванн{'ой' if b_max == 1 else 'ых'}.")
 
+        with st.form("listing_form"):
             st.markdown("##### 2. Описание из объявления (по желанию)")
             text = st.text_area("Вставьте текст описания, лучше на английском", height=130,
                                 label_visibility="collapsed",
@@ -213,24 +231,31 @@ with tab_listing:
 
             with st.expander("Дополнительно: цена из объявления, рейтинг, удобства"):
                 a1, a2, a3 = st.columns(3)
-                asking = a1.number_input("Цена в объявлении, ₺ за ночь", value=0, step=100,
+                asking = a1.number_input("Цена в объявлении, ₺ за ночь", min_value=0,
+                                         max_value=pl.MAX_ASKING_PRICE, value=0, step=100,
                                          help="Оставьте 0, если не хотите сравнивать.")
-                rating = a2.number_input("Рейтинг (0–5)", value=0.0, step=0.1,
+                rating = a2.number_input("Рейтинг (1–5)", min_value=0.0, max_value=5.0, value=0.0,
+                                         step=0.1, format="%.1f",
                                          help="Оставьте 0, если у жилья пока нет оценок.")
-                n_am = a3.number_input("Число удобств в объявлении",
-                                       value=int(price_art["median_fill"]["n_amenities"]), step=1)
+                n_am = a3.number_input("Число удобств в объявлении", min_value=0,
+                                       max_value=int(pl.LIMITS["n_amenities"][1]),
+                                       value=int(price_art["median_fill"]["n_amenities"]), step=1,
+                                       help="Сколько удобств всего перечислено в объявлении. Не меньше, "
+                                            "чем отмечено в списке ниже.")
                 b1, b2 = st.columns(2)
-                shared_bath = b1.checkbox("Общая ванная")
+                shared_bath = b1.checkbox("Ванная общая с другими гостями")
                 superhost = b2.checkbox("Хозяин — суперхост")
                 amenities = st.multiselect("Частые удобства", price_art["top_amenities"])
 
             submitted = st.form_submit_button("Оценить цену", type="primary", use_container_width=True)
 
         if submitted:
+            if 0 < rating < 1:
+                st.warning("Рейтинг на Airbnb бывает от 1 до 5. Значение меньше 1 считаю «нет оценок».")
             inputs = {"neighbourhood": neighbourhood, "accommodates": accommodates, "bedrooms": bedrooms,
                       "baths": baths, "shared_bath": shared_bath, "superhost": superhost,
-                      "review_score": rating if rating > 0 else None, "n_amenities": n_am,
-                      "amenities": amenities}
+                      "review_score": rating if rating >= 1 else None,
+                      "n_amenities": max(n_am, len(amenities)), "amenities": amenities}
             asking_price = asking if asking > 0 else None
             st.divider()
             st.subheader("Результат")
